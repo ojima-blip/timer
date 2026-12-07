@@ -8,7 +8,8 @@
 <style>
 /* VOICE: 教室の前のスクリーンに映す進行係。遠くからでも一目で分かる、静かで確かな合図。
    IDEA: 学校の時程表（チャイムと時間割）。いまのコマが画面いっぱいの色になる。
-   PICTURE: 画面いっぱいの残り時間と、色で分かるいまの段階（A組＝橙／B組＝青／質疑＝紺／入れ替え＝黄／休憩＝緑）。
+   PICTURE: 画面いっぱいの残り時間と、色で分かるいまの段階（A組＝橙／B組＝青／質疑＝紺／入れ替え・最初の移動＝黄／休憩＝緑）。
+   最初に「移動・準備」（既定60秒）：タイマーを押した人が自分のブースへ移るための時間。
    COLOUR and TYPE: 授業スライドと同じ紺・黄・橙・青。Noto Sans JP の900で数字を大きく。
    LAYOUT: 上に段階と組、中央に残り時間、下に次の段階とセッションの時程表。操作は下の帯に。 */
 :root{color-scheme:light dark;--navy:#16223A;--yel:#F3C623;--org:#B83A0A;--blue:#1F3F8F;--green:#1D6B48;--paper:#F2F4F8;--fg:#FBFBF8}
@@ -19,7 +20,7 @@ body{font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",Meiryo,sans-serif;ba
 body[data-k=talkA]{background:var(--org)}
 body[data-k=talkB]{background:var(--blue)}
 body[data-k=qa]{background:var(--navy)}
-body[data-k=swap]{background:var(--yel);color:var(--navy)}
+body[data-k=swap],body[data-k=lead]{background:var(--yel);color:var(--navy)}
 body[data-k=break]{background:var(--green)}
 body[data-k=done]{background:var(--navy)}
 main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2vh 4vw;text-align:center;gap:1.2vh}
@@ -30,21 +31,21 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;justify-conten
 @keyframes pulse{from{opacity:1}to{opacity:.55}}
 @media (prefers-reduced-motion:reduce){.time.warn{animation:none;text-decoration:underline}body{transition:none}}
 .bar{width:min(92vw,1300px);height:14px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden}
-body[data-k=swap] .bar{background:rgba(22,34,58,.18)}
+body[data-k=swap],body[data-k=lead] .bar{background:rgba(22,34,58,.18)}
 .bar>i{display:block;height:100%;width:0;background:currentColor}
 .next{font-size:clamp(16px,2.4vw,32px);font-weight:700;opacity:.9;min-height:1.4em}
 .plan{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:6px;width:min(96vw,1400px);margin:0 auto;padding:0 2vw 10px}
 .plan b{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 2px;border-radius:8px;font-size:clamp(11px,1.3vw,17px);font-weight:700;background:rgba(255,255,255,.14);border:2px solid transparent;line-height:1.2}
-body[data-k=swap] .plan b{background:rgba(22,34,58,.12)}
+body[data-k=swap],body[data-k=lead] .plan b{background:rgba(22,34,58,.12)}
 .plan b small{font-size:.8em;font-weight:500;opacity:.85}
 .plan b.past{opacity:.4}
 .plan b.now{border-color:currentColor;background:rgba(255,255,255,.3)}
 .ctl{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;padding:10px 16px 14px;background:rgba(0,0,0,.22)}
-body[data-k=swap] .ctl{background:rgba(22,34,58,.12)}
+body[data-k=swap],body[data-k=lead] .ctl{background:rgba(22,34,58,.12)}
 button,input,select{font:inherit;font-size:16px}
 button{min-height:44px;padding:0 18px;border-radius:10px;border:2px solid currentColor;background:transparent;color:inherit;font-weight:700;cursor:pointer}
 button.main{background:var(--yel);color:var(--navy);border-color:var(--yel);min-width:8em}
-body[data-k=swap] button.main{background:var(--navy);color:var(--yel);border-color:var(--navy)}
+body[data-k=swap],body[data-k=lead] button.main{background:var(--navy);color:var(--yel);border-color:var(--navy)}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .clock{font-variant-numeric:tabular-nums;font-weight:700;opacity:.9;padding:0 6px;white-space:nowrap}
 details{position:relative}
@@ -84,6 +85,7 @@ summary::-webkit-details-marker{display:none}
       <label>質疑応答（秒）<input type="number" id="tQa" min="0" max="600" step="5"></label>
       <label>入れ替え（秒）<input type="number" id="tSwap" min="0" max="300" step="5"></label>
       <label>休憩（分）<input type="number" id="tBreak" min="0" max="30" step="1"></label>
+      <label>最初の移動・準備（秒）<input type="number" id="tLead" min="0" max="600" step="15"></label>
       <label>休憩の前にも入れ替えを入れる<input type="checkbox" id="swapBefore"></label>
       <p id="total"></p>
       <label>決まった時刻に始める<input type="time" id="at" step="1"></label>
@@ -97,7 +99,7 @@ summary::-webkit-details-marker{display:none}
 <script>
 {
 const $=id=>document.getElementById(id);
-const DEF={n:10,after:5,talk:5,qa:60,swap:60,brk:5,swapBefore:true};
+const DEF={n:10,after:5,talk:5,qa:60,swap:60,brk:5,swapBefore:true,lead:60};
 let cfg=Object.assign({},DEF);
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('t13cfg2')||'{}'))}catch(e){}
 let segs=[],startAt=null,pausedAt=null,armedAt=null,soundOn=true,ac=null,lastIdx=-1,warned=-1;
@@ -105,6 +107,7 @@ let segs=[],startAt=null,pausedAt=null,armedAt=null,soundOn=true,ac=null,lastIdx
 function build(){
   segs=[];
   const N=cfg.n,AF=cfg.after;
+  if(cfg.lead>0)segs.push({k:'lead',s:0,label:'移動・準備',sub:'まもなくセッション1（A組が発表）',d:cfg.lead});
   for(let s=1;s<=N;s++){
     const g=s%2?'A':'B';
     segs.push({k:'talk'+g,s,label:g+'組が発表',sub:'セッション'+s,d:cfg.talk*60});
@@ -126,7 +129,7 @@ function drawPlan(){
   $('plan').innerHTML=cells.join('');
   $('plan').style.gridTemplateColumns='repeat('+cells.length+',minmax(0,1fr))';
   const T=total();
-  $('total').textContent='全体：'+Math.floor(T/60)+'分'+(T%60?T%60+'秒':'')+'（セッション'+cfg.n+'回＋休憩）';
+  $('total').textContent='全体：'+Math.floor(T/60)+'分'+(T%60?T%60+'秒':'')+'（'+(cfg.lead>0?'最初の移動・準備'+fmt(cfg.lead)+'＋':'')+'セッション'+cfg.n+'回＋休憩）';
 }
 
 function beep(n,f){
@@ -141,7 +144,7 @@ function beep(n,f){
     }
   }catch(e){}
 }
-function chimeFor(x){if(!x)return beep(3,660);({talkA:()=>beep(2,880),talkB:()=>beep(2,880),qa:()=>beep(1,660),swap:()=>beep(3,520),break:()=>beep(2,520)})[x.k]()}
+function chimeFor(x){if(!x)return beep(3,660);({talkA:()=>beep(2,880),talkB:()=>beep(2,880),qa:()=>beep(1,660),swap:()=>beep(3,520),break:()=>beep(2,520),lead:()=>beep(1,660)})[x.k]()}
 
 function elapsed(){if(startAt===null)return 0;return ((pausedAt??Date.now())-startAt)/1000}
 function idxAt(e){for(let i=segs.length-1;i>=0;i--)if(e>=segs[i].at)return i;return 0}
@@ -155,14 +158,14 @@ function render(){
       document.body.dataset.k='idle';
       $('sess').textContent='第13回 発表タイマー';$('phase').textContent=hm(new Date(armedAt))+' に自動で始まります';
       $('time').textContent=fmt(left);$('time').classList.remove('warn');$('fill').style.width='0';
-      $('next').textContent='最初：セッション1（A組が発表）'+fmt(segs[0].d);
+      $('next').textContent='最初：'+(segs[0].k==='lead'?'移動・準備':'セッション1（A組が発表）')+'　'+fmt(segs[0].d);
       $('clock').textContent='現在 '+hm(now);return;
     }
   }
   const e=elapsed(),T=total();
   if(startAt===null){
     document.body.dataset.k='idle';$('sess').textContent='第13回 発表タイマー';$('phase').textContent='準備ができたら「スタート」';
-    $('time').textContent=fmt(segs[0].d);$('fill').style.width='0';$('next').textContent='最初：セッション1（A組が発表）';
+    $('time').textContent=fmt(segs[0].d);$('fill').style.width='0';$('next').textContent='最初：'+(segs[0].k==='lead'?'移動・準備 '+fmt(segs[0].d)+' → セッション1（A組が発表）':'セッション1（A組が発表）');
     mark(-1);$('clock').textContent='現在 '+hm(now)+'　終了予定 '+hm(new Date(now.getTime()+T*1000));return;
   }
   if(e>=T){
@@ -175,7 +178,7 @@ function render(){
   if(i!==lastIdx){if(lastIdx!==-1&&pausedAt===null)chimeFor(x);lastIdx=i;warned=-1}
   if(x.k.startsWith('talk')&&left<=60&&warned!==i&&pausedAt===null){warned=i;if(left>58)beep(1,990)}
   document.body.dataset.k=x.k;
-  $('sess').textContent=x.k==='break'?'セッション'+x.s+'まで終了':x.sub;
+  $('sess').textContent=x.k==='break'?'セッション'+x.s+'まで終了':x.k==='lead'?'タイマーを押した人は、自分のブースへ':x.sub;
   $('phase').textContent=x.label+(pausedAt!==null?'（一時停止中）':'');
   $('time').textContent=fmt(left);
   $('time').classList.toggle('warn',x.k.startsWith('talk')&&left<=60&&pausedAt===null);
@@ -193,7 +196,7 @@ function mark(cur){
 
 function toggle(){
   try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
-  if(startAt===null){armedAt=null;startAt=Date.now();lastIdx=0;beep(2,880);$('go').textContent='一時停止';return render()}
+  if(startAt===null){armedAt=null;startAt=Date.now();lastIdx=0;chimeFor(segs[0]);$('go').textContent='一時停止';return render()}
   if(elapsed()>=total()){reset();return toggle()}
   if(pausedAt===null){pausedAt=Date.now();$('go').textContent='再開'}
   else{startAt+=Date.now()-pausedAt;pausedAt=null;$('go').textContent='一時停止'}
@@ -214,13 +217,13 @@ function readCfg(){
   const e=elapsed(),i=startAt===null?-1:idxAt(e),off=i<0?0:e-segs[i].at;
   cfg.n=Math.min(20,Math.max(1,Math.round(+$('tN').value||DEF.n)));cfg.after=Math.max(0,Math.round(+$('tAfter').value||0));
   cfg.talk=Math.max(1,+$('tTalk').value||DEF.talk);cfg.qa=Math.max(0,+$('tQa').value||0);cfg.swap=Math.max(0,+$('tSwap').value||0);
-  cfg.brk=Math.max(0,+$('tBreak').value||0);cfg.swapBefore=$('swapBefore').checked;save();
+  cfg.brk=Math.max(0,+$('tBreak').value||0);cfg.swapBefore=$('swapBefore').checked;cfg.lead=Math.max(0,Math.round(+$('tLead').value||0));save();
   build();drawPlan();
   if(i>=0){const j=Math.min(i,segs.length-1);const ref=pausedAt??Date.now();startAt=ref-(segs[j].at+Math.min(off,segs[j].d-1))*1000;lastIdx=j}
   render();
 }
-$('tN').value=cfg.n;$('tAfter').value=cfg.after;$('tTalk').value=cfg.talk;$('tQa').value=cfg.qa;$('tSwap').value=cfg.swap;$('tBreak').value=cfg.brk;$('swapBefore').checked=cfg.swapBefore;
-['tN','tAfter','tTalk','tQa','tSwap','tBreak','swapBefore'].forEach(id=>$(id).addEventListener('change',readCfg));
+$('tN').value=cfg.n;$('tAfter').value=cfg.after;$('tTalk').value=cfg.talk;$('tQa').value=cfg.qa;$('tSwap').value=cfg.swap;$('tBreak').value=cfg.brk;$('tLead').value=cfg.lead;$('swapBefore').checked=cfg.swapBefore;
+['tN','tAfter','tTalk','tQa','tSwap','tBreak','tLead','swapBefore'].forEach(id=>$(id).addEventListener('change',readCfg));
 $('go').addEventListener('click',toggle);
 $('skip').addEventListener('click',()=>jump(1));
 $('prev').addEventListener('click',()=>jump(-1));
