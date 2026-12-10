@@ -9,6 +9,7 @@
 /* VOICE: 教室の前のスクリーンに映す進行係。遠くからでも一目で分かる、静かで確かな合図。
    IDEA: 学校の時程表（チャイムと時間割）。いまのコマが画面いっぱいの色になる。
    PICTURE: 画面いっぱいの残り時間と、色で分かるいまの段階（A組＝橙／B組＝青／質疑＝紺／入れ替え・最初の移動＝黄／休憩＝緑）。
+   入れ替え・最初の移動・休憩のあいだは「次に発表：A組の○回目の発表者」と「B組の○回目の発表者は、ブースに戻って準備」を表示する。
    最初に「移動・準備」（既定60秒）：タイマーを押した人が自分のブースへ移るための時間。
    COLOUR and TYPE: 授業スライドと同じ紺・黄・橙・青。Noto Sans JP の900で数字を大きく。
    LAYOUT: 上に段階と組、中央に残り時間、下に次の段階とセッションの時程表。操作は下の帯に。 */
@@ -34,6 +35,14 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;justify-conten
 body[data-k=swap],body[data-k=lead] .bar{background:rgba(22,34,58,.18)}
 .bar>i{display:block;height:100%;width:0;background:currentColor}
 .next{font-size:clamp(16px,2.4vw,32px);font-weight:700;opacity:.9;min-height:1.4em}
+.ann{width:min(94vw,1400px);display:grid;gap:1vh;margin-top:.6vh}
+.ann p{margin:0;padding:1.1vh 2vw;border-radius:14px;background:#FBFBF8;color:var(--navy);font-size:clamp(20px,3.1vw,46px);font-weight:900;line-height:1.3;text-align:left}
+.ann p.go{border-left:14px solid var(--org)}
+.ann p.go.B{border-left-color:var(--blue)}
+.ann p.prep{font-size:clamp(16px,2.4vw,34px);font-weight:700;border-left:14px solid #8A93A3}
+.ann em{font-style:normal;padding:0 .2em;border-radius:6px;color:#FBFBF8}
+.ann em.A{background:var(--org)}.ann em.B{background:var(--blue)}
+body[data-k=swap] .time,body[data-k=lead] .time,body[data-k=break] .time{font-size:clamp(72px,16vw,240px)}
 .plan{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:6px;width:min(96vw,1400px);margin:0 auto;padding:0 2vw 10px}
 .plan b{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 2px;border-radius:8px;font-size:clamp(11px,1.3vw,17px);font-weight:700;background:rgba(255,255,255,.14);border:2px solid transparent;line-height:1.2}
 body[data-k=swap],body[data-k=lead] .plan b{background:rgba(22,34,58,.12)}
@@ -69,6 +78,7 @@ summary::-webkit-details-marker{display:none}
   <div class="time" id="time" aria-live="off">5:00</div>
   <div class="bar" aria-hidden="true"><i id="fill"></i></div>
   <div class="next" id="next"></div>
+  <div class="ann" id="ann" hidden></div>
 </main>
 <div class="plan" id="plan" aria-label="時程表"></div>
 <div class="ctl">
@@ -155,7 +165,7 @@ function render(){
     const left=(armedAt-now)/1000;
     if(left<=0){startAt=armedAt;armedAt=null;$('go').textContent='一時停止'}
     else{
-      document.body.dataset.k='idle';
+      showAnn(null);document.body.dataset.k='idle';
       $('sess').textContent='第13回 発表タイマー';$('phase').textContent=hm(new Date(armedAt))+' に自動で始まります';
       $('time').textContent=fmt(left);$('time').classList.remove('warn');$('fill').style.width='0';
       $('next').textContent='最初：'+(segs[0].k==='lead'?'移動・準備':'セッション1（A組が発表）')+'　'+fmt(segs[0].d);
@@ -164,13 +174,13 @@ function render(){
   }
   const e=elapsed(),T=total();
   if(startAt===null){
-    document.body.dataset.k='idle';$('sess').textContent='第13回 発表タイマー';$('phase').textContent='準備ができたら「スタート」';
+    showAnn(null);document.body.dataset.k='idle';$('sess').textContent='第13回 発表タイマー';$('phase').textContent='準備ができたら「スタート」';
     $('time').textContent=fmt(segs[0].d);$('fill').style.width='0';$('next').textContent='最初：'+(segs[0].k==='lead'?'移動・準備 '+fmt(segs[0].d)+' → セッション1（A組が発表）':'セッション1（A組が発表）');
     mark(-1);$('clock').textContent='現在 '+hm(now)+'　終了予定 '+hm(new Date(now.getTime()+T*1000));return;
   }
   if(e>=T){
     if(lastIdx!==segs.length){lastIdx=segs.length;chimeFor(null)}
-    document.body.dataset.k='done';$('sess').textContent='セッション'+cfg.n+'まで終わりました';$('phase').textContent='おつかれさまでした';
+    showAnn(null);document.body.dataset.k='done';$('sess').textContent='セッション'+cfg.n+'まで終わりました';$('phase').textContent='おつかれさまでした';
     $('time').textContent='0:00';$('time').classList.remove('warn');$('fill').style.width='100%';$('next').textContent='このあと：投票・振り返り';
     mark(99);$('clock').textContent='現在 '+hm(now);$('go').textContent='スタート';pausedAt=pausedAt??Date.now();return;
   }
@@ -178,6 +188,7 @@ function render(){
   if(i!==lastIdx){if(lastIdx!==-1&&pausedAt===null)chimeFor(x);lastIdx=i;warned=-1}
   if(x.k.startsWith('talk')&&left<=60&&warned!==i&&pausedAt===null){warned=i;if(left>58)beep(1,990)}
   document.body.dataset.k=x.k;
+  showAnn(x);
   $('sess').textContent=x.k==='break'?'セッション'+x.s+'まで終了':x.k==='lead'?'タイマーを押した人は、自分のブースへ':x.sub;
   $('phase').textContent=x.label+(pausedAt!==null?'（一時停止中）':'');
   $('time').textContent=fmt(left);
@@ -187,6 +198,24 @@ function render(){
   $('next').textContent=n?'次：'+(n.k.startsWith('talk')?'セッション'+n.s+'（'+n.label+'）':n.label)+'　'+fmt(n.d):'次：終了（投票・振り返りへ）';
   mark(x.k==='break'?'brk':x.s);
   $('clock').textContent='現在 '+hm(now)+'　終了予定 '+hm(new Date(now.getTime()+(T-e)*1000));
+}
+/* 入れ替え・最初の移動・休憩のあいだ：次に発表する人と、ブースに戻って準備する人 */
+function roundOf(s){return s%2?(s+1)/2:s/2}
+function annFor(x){
+  if(!x||!['swap','lead','break'].includes(x.k))return '';
+  const s=x.k==='lead'?1:x.s+1;
+  if(s>cfg.n)return '';
+  const g=s%2?'A':'B',r=roundOf(s);
+  let h='<p class="go '+g+'">次に発表：<em class="'+g+'">'+g+'組</em> の <b>'+r+'回目</b>の発表者（セッション'+s+'）</p>';
+  if(s+1<=cfg.n){const g2=(s+1)%2?'A':'B',r2=roundOf(s+1);
+    h+='<p class="prep"><em class="'+g2+'">'+g2+'組</em> の '+r2+'回目の発表者は、自分のブースに戻って準備（セッション'+(s+1)+'で発表）</p>'}
+  return h;
+}
+let annKey='';
+function showAnn(x){
+  const k=x?x.k+':'+x.s:'';
+  if(k===annKey)return;annKey=k;
+  const h=annFor(x);$('ann').innerHTML=h;$('ann').hidden=!h;
 }
 function mark(cur){
   const order=[...$('plan').children].map(b=>b.dataset.s);
